@@ -1,10 +1,6 @@
 package com.example.keylauncher;
 
 import android.app.AlertDialog;
-import android.appwidget.AppWidgetHost;
-import android.appwidget.AppWidgetHostView;
-import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProviderInfo;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -52,7 +48,7 @@ public class MainActivity extends AppCompatActivity {
         // הוספת אפשרות הסרת וידג'ט בלחיצה ארוכה
         if (widgetContainer != null) {
             widgetContainer.setOnLongClickListener(v -> {
-                showWidgetMenu();
+                widgetController.showWidgetMenu();
                 return true;
             });
         }
@@ -97,40 +93,13 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode == RESULT_OK) {
-            if (requestCode == 1) configureWidget(data); // REQUEST_PICK_APPWIDGET
-            else if (requestCode == 2) createWidget(data); // REQUEST_CREATE_APPWIDGET
+            if (requestCode == 1) widgetController.configureWidget(data); // REQUEST_PICK_APPWIDGET
+            else if (requestCode == 2) widgetController.createWidget(data); // REQUEST_CREATE_APPWIDGET
         } else if (requestCode == 1 && data != null) { // REQUEST_PICK_APPWIDGET
-            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+            int id = data.getIntExtra("appWidgetId", -1);
             if (id != -1) widgetController.deleteWidgetId(id);
         }
     }
-
-    private void configureWidget(Intent data) {
-        Bundle extras = data.getExtras();
-        int id = extras != null ? extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
-        // Need AppWidgetManager in Activity for this, but let's keep it here for now or move to controller
-        AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(this);
-        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
-        if (info != null && info.configure != null) {
-            Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
-            intent.setComponent(info.configure);
-            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-            startActivityForResult(intent, 2); // REQUEST_CREATE_APPWIDGET
-        } else {
-            createWidget(data);
-        }
-    }
-
-    private void createWidget(Intent data) {
-        Bundle extras = data.getExtras();
-        int id = extras != null ? extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
-        if (id == -1) return;
-        AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(this);
-        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
-        if (info == null) return;
-        widgetController.createWidget(id, info);
-    }
-
 
     // שליפת האפליקציות המותקנות במערכת
     private void loadInstalledApps() {
@@ -260,7 +229,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return true;
             case 2:
-                selectWidget();
+                widgetController.selectWidget();
                 return true;
             case 3:
                 AppSearchDialog searchDialog = new AppSearchDialog(this, launcherItems);
@@ -317,70 +286,6 @@ public class MainActivity extends AppCompatActivity {
         popup.show();
     }
 
-    // ניהול וידג'טים (AppWidgetHost)
-    private void selectWidget() {
-        int appWidgetId = appWidgetHost.allocateAppWidgetId();
-        Intent pickIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
-        pickIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-        startActivityForResult(pickIntent, REQUEST_PICK_APPWIDGET);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode == RESULT_OK) {
-            if (requestCode == REQUEST_PICK_APPWIDGET) configureWidget(data);
-            else if (requestCode == REQUEST_CREATE_APPWIDGET) createWidget(data);
-        } else if (requestCode == REQUEST_PICK_APPWIDGET && data != null) {
-            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-            if (id != -1) appWidgetHost.deleteAppWidgetId(id);
-        }
-    }
-
-    private void configureWidget(Intent data) {
-        Bundle extras = data.getExtras();
-        int id = extras != null ? extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
-        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
-        if (info != null && info.configure != null) {
-            Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
-            intent.setComponent(info.configure);
-            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-            startActivityForResult(intent, REQUEST_CREATE_APPWIDGET);
-        } else {
-            createWidget(data);
-        }
-    }
-
-    private void createWidget(Intent data) {
-        Bundle extras = data.getExtras();
-        int id = extras != null ? extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
-        if (id == -1) return;
-        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
-        if (info == null) return;
-        AppWidgetHostView hostView = appWidgetHost.createView(this, id, info);
-        hostView.setAppWidget(id, info);
-        widgetContainer.removeAllViews();
-        widgetContainer.addView(hostView);
-        widgetContainer.setVisibility(View.VISIBLE);
-        getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit().putInt(KEY_WIDGET_ID, id).apply();
-    }
-
-    private void loadSavedWidget() {
-        int id = getSharedPreferences(PREF_NAME, MODE_PRIVATE).getInt(KEY_WIDGET_ID, -1);
-        if (id != -1) {
-            AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
-            if (info != null) {
-                AppWidgetHostView hostView = appWidgetHost.createView(this, id, info);
-                hostView.setAppWidget(id, info);
-                widgetContainer.removeAllViews();
-                widgetContainer.addView(hostView);
-                widgetContainer.setVisibility(View.VISIBLE);
-                return;
-            }
-        }
-        widgetContainer.setVisibility(View.GONE);
-    }
-
     private void showRenameDialog(AppItem app) {
         EditText input = new EditText(this);
         input.setText(app.customTitle != null ? app.customTitle : app.title);
@@ -410,33 +315,6 @@ public class MainActivity extends AppCompatActivity {
     private void copyToFolder(AppItem app) {
         Toast.makeText(this, "📋 העתקה לתיקייה - יושם בהמשך", Toast.LENGTH_SHORT).show();
         // TODO: הוספת אפשרות להעתקה לתיקייה
-    }
-
-    private void showWidgetMenu() {
-        if (widgetContainer.getChildCount() == 0) {
-            Toast.makeText(this, "אין וידג'ט להסרה", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        new AlertDialog.Builder(this)
-            .setTitle("🧩 ניהול וידג'ט")
-            .setItems(new String[]{"🗑️ הסר וידג'ט"}, (dialog, which) -> {
-                if (which == 0) {
-                    removeWidget();
-                }
-            })
-            .show();
-    }
-
-    private void removeWidget() {
-        int id = getSharedPreferences(PREF_NAME, MODE_PRIVATE).getInt(KEY_WIDGET_ID, -1);
-        if (id != -1) {
-            appWidgetHost.deleteAppWidgetId(id);
-            widgetContainer.removeAllViews();
-            widgetContainer.setVisibility(View.GONE);
-            getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit().remove(KEY_WIDGET_ID).apply();
-            Toast.makeText(this, "🗑️ וידג'ט הוסר", Toast.LENGTH_SHORT).show();
-        }
     }
 
     // מודלים ומחלקות בסיס
