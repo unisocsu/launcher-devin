@@ -5,11 +5,13 @@ import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -173,6 +175,35 @@ public class MainActivity extends AppCompatActivity {
         finish();
     }
 
+    private void toggleMousePointerForApp(String packageName) {
+        ContentResolver resolver = getContentResolver();
+        String mouseSupportList = Settings.Global.getString(resolver, "mouse_support_list");
+        
+        // יצירת/עדכון הרשימה
+        java.util.Set<String> mouseApps = new java.util.HashSet<>();
+        if (mouseSupportList != null && !mouseSupportList.isEmpty()) {
+            String[] apps = mouseSupportList.split(",");
+            for (String app : apps) {
+                if (!app.trim().isEmpty()) {
+                    mouseApps.add(app.trim());
+                }
+            }
+        }
+        
+        // הפעלה/כיבוי עכבר לאפליקציה הספציפית
+        if (mouseApps.contains(packageName)) {
+            mouseApps.remove(packageName);
+            Toast.makeText(this, "🖱️ עכבר כובה לאפליקציה", Toast.LENGTH_SHORT).show();
+        } else {
+            mouseApps.add(packageName);
+            Toast.makeText(this, "🖱️ עכבר מופעל לאפליקציה", Toast.LENGTH_SHORT).show();
+        }
+        
+        // שמירת הרשימה המעודכנת
+        String newList = String.join(",", mouseApps);
+        Settings.Global.putString(resolver, "mouse_support_list", newList);
+    }
+
     private void openDialer() {
         Intent intent = new Intent(Intent.ACTION_DIAL);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -250,7 +281,7 @@ public class MainActivity extends AppCompatActivity {
                     showRenameDialog(app);
                     return true;
                 case 3:
-                    toggleMousePointer();
+                    toggleMousePointerForApp(app.packageName);
                     return true;
                 case 4:
                     moveToFolder(app);
