@@ -54,11 +54,24 @@ public class MainActivity extends AppCompatActivity {
 
         widgetContainer = findViewById(R.id.widget_container);
         
+        // הוספת אפשרות הסרת וידג'ט בלחיצה ארוכה
+        if (widgetContainer != null) {
+            widgetContainer.setOnLongClickListener(v -> {
+                showWidgetMenu();
+                return true;
+            });
+        }
+        
         // תיקון ה-ID לתואם ל-XML שלך
         recyclerView = findViewById(R.id.apps_recycler_view);
 
         if (recyclerView != null) {
-            recyclerView.setLayoutManager(new GridLayoutManager(this, 4));
+            // אופטימיזציה למכשירים חלשים - 3 עמודות במקום 4
+            recyclerView.setLayoutManager(new GridLayoutManager(this, 3));
+            recyclerView.setHasFixedSize(true);
+            recyclerView.setItemViewCacheSize(20);
+            recyclerView.setDrawingCacheEnabled(true);
+            recyclerView.setDrawingCacheQuality(View.DRAWING_CACHE_QUALITY_HIGH);
         }
 
         // טעינת האפליקציות המותקנות במכשיר
@@ -131,7 +144,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_CALL && !event.isCanceled()) {
-            toggleMousePointer();
+            toggleMousePointerAndRestartLauncher();
             return true;
         }
         return super.onKeyUp(keyCode, event);
@@ -146,9 +159,18 @@ public class MainActivity extends AppCompatActivity {
         return super.onKeyLongPress(keyCode, event);
     }
 
-    private void toggleMousePointer() {
+    private void toggleMousePointerAndRestartLauncher() {
         sendBroadcast(new Intent("POWER_POINTER_TOGGLE"));
-        Toast.makeText(this, "🖱️ שינוי מצב עכבר", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "🖱️ שינוי מצב עכבר + הפעלה מחדש", Toast.LENGTH_SHORT).show();
+        
+        // הפעלה מחדש של ה-launcher
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_HOME);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        
+        // סיום ה-activity הנוכחי
+        finish();
     }
 
     private void openDialer() {
@@ -211,20 +233,32 @@ public class MainActivity extends AppCompatActivity {
     // תפריט בלחיצה ארוכה על אפליקציה
     private void showAppPopupMenu(View anchor, AppItem app) {
         PopupMenu popup = new PopupMenu(this, anchor);
-        popup.getMenu().add(0, 1, 0, "🖱️ הפעל/כבוי עכבר");
+        popup.getMenu().add(0, 1, 0, "🎨 ערוך אייקון");
         popup.getMenu().add(0, 2, 1, "✏️ ערוך שם");
-        popup.getMenu().add(0, 3, 2, app.isHidden ? "👁️‍🗨️ הצג אפליקציה" : "👁️‍🗨️ הסתר אפליקציה");
-        popup.getMenu().add(0, 4, 3, "🗑️ הסר התקנה");
+        popup.getMenu().add(0, 3, 2, "🖱️ הפעל/כבוי עכבר");
+        popup.getMenu().add(0, 4, 3, "📁 העבר לתיקייה");
+        popup.getMenu().add(0, 5, 4, "📋 העתק לתיקייה");
+        popup.getMenu().add(0, 6, 5, app.isHidden ? "👁️‍🗨️ הצג אפליקציה" : "👁️‍🗨️ הסתר אפליקציה");
+        popup.getMenu().add(0, 7, 6, "🗑️ הסר התקנה");
 
         popup.setOnMenuItemClickListener(menuItem -> {
             switch (menuItem.getItemId()) {
                 case 1:
-                    toggleMousePointer();
+                    showIconEditDialog(app);
                     return true;
                 case 2:
                     showRenameDialog(app);
                     return true;
                 case 3:
+                    toggleMousePointer();
+                    return true;
+                case 4:
+                    moveToFolder(app);
+                    return true;
+                case 5:
+                    copyToFolder(app);
+                    return true;
+                case 6:
                     app.isHidden = !app.isHidden;
                     HiddenAppsManager.setAppHidden(this, app.packageName, app.isHidden);
                     loadInstalledApps();
@@ -232,7 +266,7 @@ public class MainActivity extends AppCompatActivity {
                         launcherAdapter.updateList(launcherItems);
                     }
                     return true;
-                case 4:
+                case 7:
                     Intent intent = new Intent(Intent.ACTION_DELETE);
                     intent.setData(Uri.parse("package:" + app.packageName));
                     startActivity(intent);
@@ -321,6 +355,48 @@ public class MainActivity extends AppCompatActivity {
             })
             .setNegativeButton("ביטול", null)
             .show();
+    }
+
+    private void showIconEditDialog(AppItem app) {
+        Toast.makeText(this, "🎨 עריכת אייקון - יושם בהמשך", Toast.LENGTH_SHORT).show();
+        // TODO: הוספת אפשרות לבחירת אייקון מהגלריה
+    }
+
+    private void moveToFolder(AppItem app) {
+        Toast.makeText(this, "📁 העברה לתיקייה - יושם בהמשך", Toast.LENGTH_SHORT).show();
+        // TODO: הוספת אפשרות לבחירת תיקייה קיימת או יצירת חדשה
+    }
+
+    private void copyToFolder(AppItem app) {
+        Toast.makeText(this, "📋 העתקה לתיקייה - יושם בהמשך", Toast.LENGTH_SHORT).show();
+        // TODO: הוספת אפשרות להעתקה לתיקייה
+    }
+
+    private void showWidgetMenu() {
+        if (widgetContainer.getChildCount() == 0) {
+            Toast.makeText(this, "אין וידג'ט להסרה", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle("🧩 ניהול וידג'ט")
+            .setItems(new String[]{"🗑️ הסר וידג'ט"}, (dialog, which) -> {
+                if (which == 0) {
+                    removeWidget();
+                }
+            })
+            .show();
+    }
+
+    private void removeWidget() {
+        int id = getSharedPreferences(PREF_NAME, MODE_PRIVATE).getInt(KEY_WIDGET_ID, -1);
+        if (id != -1) {
+            appWidgetHost.deleteAppWidgetId(id);
+            widgetContainer.removeAllViews();
+            widgetContainer.setVisibility(View.GONE);
+            getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit().remove(KEY_WIDGET_ID).apply();
+            Toast.makeText(this, "🗑️ וידג'ט הוסר", Toast.LENGTH_SHORT).show();
+        }
     }
 
     // מודלים ומחלקות בסיס

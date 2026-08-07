@@ -2,15 +2,17 @@
 <resources>
 
     <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
-        <item name="colorPrimary">#6200EE</item>
-        <item name="colorPrimaryDark">#3700B3</item>
-        <item name="colorAccent">#03DAC6</item>
+        <item name="colorPrimary">#1A237E</item>
+        <item name="colorPrimaryDark">#0D1557</item>
+        <item name="colorAccent">#00BCD4</item>
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:textColor">#FFFFFF</item>
 
         <item name="popupMenuStyle">@style/MyPopupMenu</item>
     </style>
 
     <style name="MyPopupMenu" parent="Widget.AppCompat.PopupMenu">
-        <item name="android:popupBackground">#9C27B0</item>
+        <item name="android:popupBackground">#1A237E</item>
     </style>
 
     <style name="MyPopupMenuTextAppearance" parent="TextAppearance.AppCompat">
