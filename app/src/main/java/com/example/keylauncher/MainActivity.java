@@ -33,18 +33,10 @@ import java.util.Set;
 public class MainActivity extends AppCompatActivity {
 
     private boolean isShowingHiddenApps = false;
-    private AppWidgetManager appWidgetManager;
-    private AppWidgetHost appWidgetHost;
-    private FrameLayout widgetContainer;
+    private WidgetController widgetController;
     private RecyclerView recyclerView;
     private LauncherAdapter launcherAdapter;
     private List<LauncherItem> launcherItems;
-
-    private static final int APPWIDGET_HOST_ID = 1024;
-    private static final int REQUEST_PICK_APPWIDGET = 1;
-    private static final int REQUEST_CREATE_APPWIDGET = 2;
-    private static final String PREF_NAME = "LauncherPrefs";
-    private static final String KEY_WIDGET_ID = "saved_widget_id";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,7 +46,8 @@ public class MainActivity extends AppCompatActivity {
         // תצוגת מערכת - סרגל מצב גלוי 📶
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
-        widgetContainer = findViewById(R.id.widget_container);
+        FrameLayout widgetContainer = findViewById(R.id.widget_container);
+        widgetController = new WidgetController(this, widgetContainer);
         
         // הוספת אפשרות הסרת וידג'ט בלחיצה ארוכה
         if (widgetContainer != null) {
@@ -85,26 +78,59 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // ניהול וידג'טים
-        appWidgetManager = AppWidgetManager.getInstance(this);
-        appWidgetHost = new AppWidgetHost(this, APPWIDGET_HOST_ID);
-        loadSavedWidget();
+        widgetController.loadSavedWidget();
     }
 
     @Override
     protected void onStart() {
         super.onStart();
-        if (appWidgetHost != null) {
-            appWidgetHost.startListening();
-        }
+        widgetController.startListening();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        if (appWidgetHost != null) {
-            appWidgetHost.stopListening();
+        widgetController.stopListening();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode == RESULT_OK) {
+            if (requestCode == 1) configureWidget(data); // REQUEST_PICK_APPWIDGET
+            else if (requestCode == 2) createWidget(data); // REQUEST_CREATE_APPWIDGET
+        } else if (requestCode == 1 && data != null) { // REQUEST_PICK_APPWIDGET
+            int id = data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+            if (id != -1) widgetController.deleteWidgetId(id);
         }
     }
+
+    private void configureWidget(Intent data) {
+        Bundle extras = data.getExtras();
+        int id = extras != null ? extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
+        // Need AppWidgetManager in Activity for this, but let's keep it here for now or move to controller
+        AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(this);
+        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
+        if (info != null && info.configure != null) {
+            Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+            intent.setComponent(info.configure);
+            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            startActivityForResult(intent, 2); // REQUEST_CREATE_APPWIDGET
+        } else {
+            createWidget(data);
+        }
+    }
+
+    private void createWidget(Intent data) {
+        Bundle extras = data.getExtras();
+        int id = extras != null ? extras.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
+        if (id == -1) return;
+        AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(this);
+        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(id);
+        if (info == null) return;
+        widgetController.createWidget(id, info);
+    }
+
 
     // שליפת האפליקציות המותקנות במערכת
     private void loadInstalledApps() {
@@ -145,10 +171,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_CALL && !event.isCanceled()) {
-            toggleMousePointerAndRestartLauncher();
-            return true;
-        }
+        // לחיצה קצרה על חיוג - לא לעשות כלום
         return super.onKeyUp(keyCode, event);
     }
 
@@ -159,20 +182,6 @@ public class MainActivity extends AppCompatActivity {
             return true;
         }
         return super.onKeyLongPress(keyCode, event);
-    }
-
-    private void toggleMousePointerAndRestartLauncher() {
-        sendBroadcast(new Intent("POWER_POINTER_TOGGLE"));
-        Toast.makeText(this, "🖱️ שינוי מצב עכבר + הפעלה מחדש", Toast.LENGTH_SHORT).show();
-        
-        // הפעלה מחדש של ה-launcher
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.addCategory(Intent.CATEGORY_HOME);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(intent);
-        
-        // סיום ה-activity הנוכחי
-        finish();
     }
 
     private void toggleMousePointerForApp(String packageName) {
